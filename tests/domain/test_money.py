@@ -24,5 +24,10 @@ def test_subtraction_below_zero_is_an_error() -> None:
         Money.usd(1) - Money.usd(2)
 
 
+def test_ceil_to_dollar_rounds_any_cent_up() -> None:
+    assert Money.usd("19.000001").ceil_to_dollar() == Money.usd(20)
+    assert Money.usd("19").ceil_to_dollar() == Money.usd(19)
+
+
 def test_values_are_ordered() -> None:
     assert Money.usd("0.5") < Money.usd(1)

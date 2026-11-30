@@ -1,47 +1,62 @@
-"""Test builders: one place to create valid domain objects, tests override only what matters."""
+"""Test builders. Prices are real OpenRouter per-second prices as of 2026-11-30 (with audio)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from decimal import Decimal
 
-from ai_gateway.domain.budget import Budget
 from ai_gateway.domain.money import Money
-from ai_gateway.domain.provider import Modality, Provider, ProviderId
-from ai_gateway.domain.request import GenerationRequest, Strategy
+from ai_gateway.domain.order import Order
+from ai_gateway.domain.tariff import QualityClass, Tariff
+from ai_gateway.domain.variant import ModelVariant
+from ai_gateway.domain.video import Resolution, VideoSpec
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 
+GROK_LITE = "x-ai/grok-imagine-video-1.5-lite"
+VEO_LITE = "google/veo-3.1-lite"
+VEO_FAST = "google/veo-3.1-fast"
+VEO = "google/veo-3.1"
 
-def provider(
-    pid: str,
-    price: str = "0.01",
-    latency_ms: float = 500.0,
-    modality: Modality = Modality.TEXT,
-) -> Provider:
-    return Provider(
-        id=ProviderId(pid),
-        model=f"{pid}-model",
-        modality=modality,
-        price_per_unit=Money.usd(price),
+
+def variant(
+    model: str = "test/model",
+    resolution: Resolution = Resolution.P720,
+    price: str = "0.10",
+    max_duration_s: int = 10,
+    audio: bool = True,
+    latency_ms: float = 60_000.0,
+) -> ModelVariant:
+    return ModelVariant(
+        model=model,
+        resolution=resolution,
+        audio=audio,
+        price_per_second=Money.usd(price),
+        max_duration_s=max_duration_s,
         latency_ms=latency_ms,
     )
 
 
-def request(
-    units: str = "1",
-    strategy: Strategy = Strategy.BALANCED,
-    modality: Modality = Modality.TEXT,
-    max_latency_ms: float | None = None,
-) -> GenerationRequest:
-    return GenerationRequest(
-        project="demo",
-        modality=modality,
-        units=Decimal(units),
-        strategy=strategy,
-        max_latency_ms=max_latency_ms,
+def tariff(
+    reference: ModelVariant,
+    duration_s: int = 8,
+    extra_models: tuple[str, ...] = (),
+    quality: QualityClass = QualityClass.ECONOMY,
+) -> Tariff:
+    spec = VideoSpec(reference.resolution, duration_s, reference.audio)
+    return Tariff.priced_by(
+        code=f"{spec.resolution}-{quality}",
+        quality=quality,
+        spec=spec,
+        reference=reference,
+        extra_models=extra_models,
     )
 
 
-def budget(limit: str = "100") -> Budget:
-    return Budget(project="demo", limit=Money.usd(limit))
+def order(t: Tariff) -> Order:
+    return Order(customer="agency-1", tariff=t)
+
+
+def rejected_n_times(v: ModelVariant, attempts: int, accepted: int = 0) -> ModelVariant:
+    for i in range(attempts):
+        v.record_review(accepted=i < accepted)
+    return v

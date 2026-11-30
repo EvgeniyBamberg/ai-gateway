@@ -5,9 +5,13 @@ class DomainError(Exception):
     """Base class for business-rule violations."""
 
 
-class NoProviderAvailable(DomainError):
-    """No provider can serve the request right now (modality, health, latency or budget)."""
+class NoVariantAvailable(DomainError):
+    """No model variant can serve the tariff right now (allowed models, health, cost or cap)."""
 
 
-class BudgetExceeded(DomainError):
-    """The project cannot afford the operation."""
+class SpendingCapReached(DomainError):
+    """The next attempt would push order spending over the tariff's worst-case cap."""
+
+
+class InvalidOrderState(DomainError):
+    """The operation is not allowed in the order's current state."""

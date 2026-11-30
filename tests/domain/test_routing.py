@@ -2,97 +2,105 @@ from datetime import timedelta
 
 import pytest
 
-from ai_gateway.domain.errors import NoProviderAvailable
-from ai_gateway.domain.provider import Modality
-from ai_gateway.domain.request import Strategy
-from ai_gateway.domain.routing import choose_providers
-from tests.domain.factories import NOW, budget, provider, request
+from ai_gateway.domain.errors import NoVariantAvailable
+from ai_gateway.domain.money import Money
+from ai_gateway.domain.routing import choose_variant
+from ai_gateway.domain.variant import ModelVariant
+from ai_gateway.domain.video import Resolution
+from tests.domain.factories import NOW, order, rejected_n_times, tariff, variant
 
-CHEAP_SLOW = provider("cheap", price="0.001", latency_ms=3000)
-PRICEY_FAST = provider("fast", price="0.05", latency_ms=200)
-MIDDLE = provider("middle", price="0.01", latency_ms=800)
-ALL = [CHEAP_SLOW, PRICEY_FAST, MIDDLE]
+CHEAP, RELIABLE = "test/cheap", "test/reliable"
 
 
-def primary_id(strategy: Strategy) -> str:
-    decision = choose_providers(request(strategy=strategy), ALL, budget(), NOW)
-    return decision.primary.id.value
+def setup() -> tuple[ModelVariant, ModelVariant]:
+    """Tariff priced by RELIABLE ($0.50/attempt), CHEAP ($0.30/attempt) also allowed."""
+    return variant(CHEAP, price="0.03"), variant(RELIABLE, price="0.05")
 
 
-def test_cheapest_strategy_picks_lowest_cost() -> None:
-    assert primary_id(Strategy.CHEAPEST) == "cheap"
+def pick(*variants: ModelVariant, ref: ModelVariant, extra: tuple[str, ...] = ()) -> str:
+    o = order(tariff(ref, duration_s=10, extra_models=extra))
+    return choose_variant(o, variants, NOW).primary.model
 
 
-def test_fastest_strategy_picks_lowest_latency() -> None:
-    assert primary_id(Strategy.FASTEST) == "fast"
+def test_without_history_cheaper_attempt_wins() -> None:
+    cheap, reliable = setup()
+    assert pick(cheap, reliable, ref=reliable, extra=(CHEAP,)) == CHEAP
 
 
-def test_balanced_strategy_avoids_both_extremes() -> None:
-    assert primary_id(Strategy.BALANCED) == "middle"
+def test_cheap_model_with_many_defects_loses_to_reliable_one() -> None:
+    cheap, reliable = setup()
+    rejected_n_times(cheap, attempts=20, accepted=0)  # 1/25 -> $7.50 per good clip
+    rejected_n_times(reliable, attempts=10, accepted=8)  # 9/15 -> $0.83 per good clip
+    assert pick(cheap, reliable, ref=reliable, extra=(CHEAP,)) == RELIABLE
 
 
-def test_fallbacks_follow_ranking_and_exclude_primary() -> None:
-    decision = choose_providers(request(strategy=Strategy.CHEAPEST), ALL, budget(), NOW)
-    assert [p.id.value for p in decision.fallbacks] == ["middle", "fast"]
+def test_models_outside_the_tariff_are_ignored() -> None:
+    cheap, reliable = setup()
+    assert pick(cheap, reliable, ref=reliable) == RELIABLE
 
 
-def test_fallback_count_is_capped() -> None:
-    decision = choose_providers(request(), ALL, budget(), NOW, max_fallbacks=1)
-    assert len(decision.fallbacks) == 1
+def test_variant_pricier_than_reference_is_never_used() -> None:
+    cheap, reliable = setup()
+    # tariff priced by CHEAP: RELIABLE would break the worst-case margin
+    with pytest.raises(NoVariantAvailable):
+        choose_variant(
+            order(tariff(cheap, duration_s=10, extra_models=(RELIABLE,))), [reliable], NOW
+        )
 
 
-def test_skips_providers_of_other_modality() -> None:
-    video = provider("veo", price="0.0001", modality=Modality.VIDEO)
-    decision = choose_providers(request(strategy=Strategy.CHEAPEST), [video, MIDDLE], budget(), NOW)
-    assert decision.primary.id.value == "middle"
+@pytest.mark.parametrize(
+    "mismatch",
+    [
+        variant(CHEAP, resolution=Resolution.P1080, price="0.03"),
+        variant(CHEAP, audio=False, price="0.03"),
+        variant(CHEAP, max_duration_s=8, price="0.03"),
+    ],
+    ids=["resolution", "audio", "too-short"],
+)
+def test_variant_must_match_the_spec(mismatch: ModelVariant) -> None:
+    _, reliable = setup()
+    assert pick(mismatch, reliable, ref=reliable, extra=(CHEAP,)) == RELIABLE
 
 
-def test_skips_provider_with_open_breaker() -> None:
-    broken = provider("broken", price="0.0001")
+def test_open_breaker_excludes_variant_until_cooldown() -> None:
+    cheap, reliable = setup()
     for _ in range(3):
-        broken.record_failure(NOW)
-    decision = choose_providers(
-        request(strategy=Strategy.CHEAPEST), [broken, MIDDLE], budget(), NOW
-    )
-    assert decision.primary.id.value == "middle"
-
-
-def test_broken_provider_returns_after_cooldown() -> None:
-    broken = provider("broken", price="0.0001")
-    for _ in range(3):
-        broken.record_failure(NOW)
+        cheap.record_error(NOW)
+    o = order(tariff(reliable, duration_s=10, extra_models=(CHEAP,)))
+    assert choose_variant(o, [cheap, reliable], NOW).primary.model == RELIABLE
     later = NOW + timedelta(minutes=5)
-    decision = choose_providers(
-        request(strategy=Strategy.CHEAPEST), [broken, MIDDLE], budget(), later
-    )
-    assert decision.primary.id.value == "broken"
+    assert choose_variant(o, [cheap, reliable], later).primary.model == CHEAP
 
 
-def test_respects_latency_limit() -> None:
-    decision = choose_providers(
-        request(strategy=Strategy.CHEAPEST, max_latency_ms=1000), ALL, budget(), NOW
-    )
-    assert decision.primary.id.value == "middle"
+def test_attempt_must_fit_remaining_cap() -> None:
+    _, reliable = setup()
+    o = order(tariff(reliable, duration_s=10))  # cap $7.50 = 15 x $0.50
+    for _ in range(15):
+        o.begin_attempt(reliable.id, Money.usd("0.50"))
+        o.complete_attempt(accepted=False)
+    with pytest.raises(NoVariantAvailable):
+        choose_variant(o, [reliable], NOW)
 
 
-def test_skips_providers_the_budget_cannot_afford() -> None:
-    decision = choose_providers(
-        request(units="100", strategy=Strategy.FASTEST), ALL, budget("2"), NOW
-    )
-    assert decision.primary.id.value == "middle"
+def test_fallbacks_are_ranked_and_capped() -> None:
+    ref = variant("test/d", price="0.09")
+    others = [
+        variant(f"test/{m}", price=p) for m, p in [("a", "0.03"), ("b", "0.05"), ("c", "0.07")]
+    ]
+    o = order(tariff(ref, duration_s=10, extra_models=("test/a", "test/b", "test/c")))
+    decision = choose_variant(o, [ref, *others], NOW)
+    assert decision.primary.model == "test/a"
+    assert [v.model for v in decision.fallbacks] == ["test/b", "test/c"]
 
 
-def test_estimated_cost_uses_primary_price() -> None:
-    decision = choose_providers(request(units="10", strategy=Strategy.CHEAPEST), ALL, budget(), NOW)
-    assert str(decision.estimated_cost) == "$0.01"
-
-
-def test_raises_when_nothing_is_eligible() -> None:
-    with pytest.raises(NoProviderAvailable):
-        choose_providers(request(modality=Modality.IMAGE), ALL, budget(), NOW)
-
-
-def test_equal_scores_break_ties_by_id_for_determinism() -> None:
-    twins = [provider("b"), provider("a")]
-    decision = choose_providers(request(), twins, budget(), NOW)
-    assert decision.primary.id.value == "a"
+def test_equal_cost_prefers_faster_then_id() -> None:
+    slow = variant("test/a", latency_ms=90_000)
+    fast = variant("test/b", latency_ms=30_000)
+    twin = variant("test/c", latency_ms=30_000)
+    o = order(tariff(slow, duration_s=10, extra_models=("test/b", "test/c")))
+    decision = choose_variant(o, [slow, twin, fast], NOW)
+    assert [decision.primary.model, *(v.model for v in decision.fallbacks)] == [
+        "test/b",
+        "test/c",
+        "test/a",
+    ]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 _PRECISION = Decimal("0.000001")
 
@@ -35,6 +35,10 @@ class Money:
 
     def __mul__(self, factor: Decimal | int) -> Money:
         return Money(self.amount * factor)
+
+    def ceil_to_dollar(self) -> Money:
+        """Round up to a whole dollar. Prices round up only: rounding down eats the margin."""
+        return Money(self.amount.to_integral_value(rounding=ROUND_CEILING))
 
     def __str__(self) -> str:
         return f"${self.amount.normalize():f}"
