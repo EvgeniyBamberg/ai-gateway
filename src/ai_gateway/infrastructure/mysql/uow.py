@@ -48,8 +48,33 @@ class SqlOrderRepository:
         if not rows:
             return
         stmt = insert(attempts).values(rows)
-        # Attempts are append-only; only their status changes after insert.
-        await self._conn.execute(stmt.on_duplicate_key_update(status=stmt.inserted.status))
+        # Attempts are append-only; after insert only the outcome fields change.
+        await self._conn.execute(
+            stmt.on_duplicate_key_update(
+                status=stmt.inserted.status,
+                video_url=stmt.inserted.video_url,
+                note=stmt.inserted.note,
+            )
+        )
+
+    async def recent(self, limit: int) -> list[Order]:
+        rows = (
+            (
+                await self._conn.execute(
+                    select(orders).order_by(orders.c.created_at.desc()).limit(limit)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        if not rows:
+            return []
+        ids = [r["id"] for r in rows]
+        found = await self._conn.execute(select(attempts).where(attempts.c.order_id.in_(ids)))
+        by_order: dict[str, list[dict[str, object]]] = {i: [] for i in ids}
+        for a in found.mappings().all():
+            by_order[a["order_id"]].append(dict(a))
+        return [order_from_rows(dict(r), by_order[r["id"]]) for r in rows]
 
 
 class SqlUnitOfWork:

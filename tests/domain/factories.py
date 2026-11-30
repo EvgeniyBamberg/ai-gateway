@@ -52,8 +52,11 @@ def tariff(
     )
 
 
+PROMPT = "a cat barista making latte art, close-up"
+
+
 def order(t: Tariff) -> Order:
-    return Order(customer="agency-1", tariff=t)
+    return Order(customer="agency-1", tariff=t, prompt=PROMPT)
 
 
 def rejected_n_times(v: ModelVariant, attempts: int, accepted: int = 0) -> ModelVariant:

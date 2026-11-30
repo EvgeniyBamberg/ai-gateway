@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "aio-pika>=10.2.3",
     "aiomysql>=0.3.2",
     "cryptography>=50.0.2",
     "fastapi>=0.165.0",
@@ -42,6 +43,10 @@ target-version = "py313"
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "C90"]
 # Domain errors are named in business language (BudgetExceeded), not with an Error suffix.
 ignore = ["N818"]
+
+[tool.ruff.lint.per-file-ignores]
+# User-facing Russian texts: Cyrillic letters are intended, not confusables.
+"src/ai_gateway/infrastructure/simulation.py" = ["RUF001"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 8

@@ -30,11 +30,17 @@ class AttemptStatus(StrEnum):
     ERRORED = "errored"
 
 
+MAX_PROMPT_LENGTH = 2000
+
+
 @dataclass(slots=True)
 class Attempt:
     variant_id: VariantId
     cost: Money
     status: AttemptStatus = AttemptStatus.RUNNING
+    video_url: str | None = None
+    # Why the clip was accepted/rejected, or what the provider error was.
+    note: str | None = None
 
     @property
     def is_billed(self) -> bool:
@@ -45,9 +51,16 @@ class Attempt:
 class Order:
     customer: str
     tariff: Tariff
+    prompt: str
     id: UUID = field(default_factory=uuid4)
     status: OrderStatus = OrderStatus.IN_PROGRESS
     attempts: list[Attempt] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.prompt.strip():
+            raise ValueError("prompt cannot be empty")
+        if len(self.prompt) > MAX_PROMPT_LENGTH:
+            raise ValueError(f"prompt is longer than {MAX_PROMPT_LENGTH} characters")
 
     def spent(self) -> Money:
         return sum((a.cost for a in self.attempts if a.is_billed), Money.zero())
@@ -76,14 +89,21 @@ class Order:
         self.attempts.append(attempt)
         return attempt
 
-    def complete_attempt(self, accepted: bool) -> None:
+    def complete_attempt(
+        self, accepted: bool, video_url: str | None = None, note: str | None = None
+    ) -> None:
         attempt = self._require_running()
         attempt.status = AttemptStatus.ACCEPTED if accepted else AttemptStatus.REJECTED
+        attempt.video_url, attempt.note = video_url, note
         if accepted:
             self.status = OrderStatus.ACCEPTED
 
-    def abort_attempt(self) -> None:
-        self._require_running().status = AttemptStatus.ERRORED
+    def abort_attempt(self, note: str | None = None) -> None:
+        attempt = self._require_running()
+        attempt.status, attempt.note = AttemptStatus.ERRORED, note
+
+    def accepted_attempt(self) -> Attempt | None:
+        return next((a for a in self.attempts if a.status is AttemptStatus.ACCEPTED), None)
 
     def give_up(self) -> None:
         self._require_in_progress()

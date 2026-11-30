@@ -23,6 +23,7 @@ from ai_gateway.domain.money import Money
 from ai_gateway.domain.order import Order
 from ai_gateway.domain.routing import choose_variant
 from ai_gateway.domain.variant import VariantId
+from ai_gateway.domain.video import VideoSpec
 
 
 class Outcome(StrEnum):
@@ -41,6 +42,8 @@ class AttemptTicket:
     model: str
     cost: Money
     fallbacks: tuple[VariantId, ...]
+    prompt: str
+    spec: VideoSpec
 
 
 class OrderService:
@@ -56,11 +59,11 @@ class OrderService:
         self._states = states
         self._clock = clock
 
-    async def create(self, customer: str, tariff_code: str) -> Order:
+    async def create(self, customer: str, tariff_code: str, prompt: str) -> Order:
         tariff = self._tariffs.tariff(tariff_code)
         if tariff is None:
             raise UnknownTariff(f"tariff {tariff_code!r} is not on sale")
-        order = Order(customer=customer, tariff=tariff)
+        order = Order(customer=customer, tariff=tariff, prompt=prompt)
         async with self._uow() as uow:
             await uow.orders.add(order)
             await uow.commit()
@@ -69,6 +72,10 @@ class OrderService:
     async def get(self, order_id: UUID) -> Order:
         async with self._uow() as uow:
             return await self._load(uow, order_id)
+
+    async def recent(self, limit: int = 20) -> list[Order]:
+        async with self._uow() as uow:
+            return await uow.orders.recent(limit)
 
     async def start_attempt(self, order_id: UUID) -> AttemptTicket:
         async with self._uow() as uow:
@@ -88,18 +95,27 @@ class OrderService:
             model=primary.model,
             cost=cost,
             fallbacks=tuple(v.id for v in decision.fallbacks),
+            prompt=order.prompt,
+            spec=order.tariff.spec,
         )
 
     async def report_result(
-        self, order_id: UUID, outcome: Outcome, latency_ms: float | None = None
+        self,
+        order_id: UUID,
+        outcome: Outcome,
+        latency_ms: float | None = None,
+        video_url: str | None = None,
+        note: str | None = None,
     ) -> Order:
         async with self._uow() as uow:
             order = await self._load(uow, order_id, for_update=True)
             running = order.running_attempt()
             if outcome is Outcome.ERROR:
-                order.abort_attempt()
+                order.abort_attempt(note=note)
             else:
-                order.complete_attempt(accepted=outcome is Outcome.ACCEPTED)
+                order.complete_attempt(
+                    accepted=outcome is Outcome.ACCEPTED, video_url=video_url, note=note
+                )
             await uow.orders.save(order)
             await uow.commit()
         if running is not None:

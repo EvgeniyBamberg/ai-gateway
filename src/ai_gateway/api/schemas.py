@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from ai_gateway.application.orders import AttemptTicket, Outcome
-from ai_gateway.domain.order import Order
+from ai_gateway.domain.order import MAX_PROMPT_LENGTH, Order
 from ai_gateway.domain.tariff import Tariff
 
 
@@ -19,6 +19,7 @@ class TariffOut(BaseModel):
     duration_s: int
     audio: bool
     price_usd: Decimal
+    reference_model: str
 
     @classmethod
     def of(cls, t: Tariff) -> TariffOut:
@@ -29,46 +30,65 @@ class TariffOut(BaseModel):
             duration_s=t.spec.duration_s,
             audio=t.spec.audio,
             price_usd=t.price.amount,
+            reference_model=t.reference_model,
         )
 
 
 class CreateOrderIn(BaseModel):
     customer: str = Field(min_length=1, max_length=100)
     tariff_code: str = Field(min_length=1, max_length=40)
+    prompt: str = Field(min_length=3, max_length=MAX_PROMPT_LENGTH)
 
 
 class AttemptOut(BaseModel):
     no: int
     variant_id: str
+    model: str
     cost_usd: Decimal
     status: str
+    video_url: str | None
+    note: str | None
 
 
 class OrderOut(BaseModel):
     id: UUID
     customer: str
     tariff_code: str
+    prompt: str
     status: str
     price_usd: Decimal
     spending_cap_usd: Decimal
     spent_usd: Decimal
     amount_due_usd: Decimal
+    # Our result on this order: what the customer pays minus what providers cost us.
+    margin_usd: Decimal
+    video_url: str | None
     attempts: list[AttemptOut]
 
     @classmethod
     def of(cls, o: Order) -> OrderOut:
+        accepted = o.accepted_attempt()
         return cls(
             id=o.id,
             customer=o.customer,
             tariff_code=o.tariff.code,
+            prompt=o.prompt,
             status=o.status.value,
             price_usd=o.tariff.price.amount,
             spending_cap_usd=o.tariff.spending_cap.amount,
             spent_usd=o.spent().amount,
             amount_due_usd=o.amount_due().amount,
+            margin_usd=o.amount_due().amount - o.spent().amount,
+            video_url=accepted.video_url if accepted else None,
             attempts=[
                 AttemptOut(
-                    no=i + 1, variant_id=a.variant_id.value, cost_usd=a.cost.amount, status=a.status
+                    no=i + 1,
+                    variant_id=a.variant_id.value,
+                    model=a.variant_id.value.split("@")[0],
+                    cost_usd=a.cost.amount,
+                    status=a.status,
+                    video_url=a.video_url,
+                    note=a.note,
                 )
                 for i, a in enumerate(o.attempts)
             ],
@@ -98,3 +118,10 @@ class AttemptTicketOut(BaseModel):
 class AttemptResultIn(BaseModel):
     outcome: Outcome
     latency_ms: float | None = Field(default=None, ge=0)
+    video_url: str | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ConfigOut(BaseModel):
+    mode: str
+    auto_production: bool

@@ -39,6 +39,10 @@ class InMemoryOrderRepository:
     async def save(self, order: Order) -> None:
         self.pending[order.id] = copy.deepcopy(order)
 
+    async def recent(self, limit: int) -> list[Order]:
+        # dicts keep insertion order: newest = last inserted
+        return [copy.deepcopy(o) for o in reversed(self._db.orders.values())][:limit]
+
 
 class InMemoryUnitOfWork:
     def __init__(self, db: InMemoryDb) -> None:

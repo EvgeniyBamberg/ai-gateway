@@ -13,5 +13,9 @@ class UnknownTariff(ApplicationError):
     pass
 
 
+class GenerationFailed(ApplicationError):
+    """The provider did not produce a clip (timeout, error, content filter)."""
+
+
 class CatalogNotLoaded(ApplicationError):
     """Tariffs cannot be sold before the model catalog has been loaded at least once."""

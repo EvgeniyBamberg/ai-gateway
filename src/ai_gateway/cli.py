@@ -39,7 +39,7 @@ async def _show_catalog(verbose: bool) -> None:
             print(f"  {note}")
 
 
-async def _db_init() -> None:
+async def _db_init(reset: bool) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from ai_gateway.infrastructure.mysql.tables import metadata
@@ -47,6 +47,8 @@ async def _db_init() -> None:
 
     engine = create_async_engine(Settings().database_url)
     async with engine.begin() as conn:
+        if reset:  # dev only: no migrations tool yet, schema changes need a rebuild
+            await conn.run_sync(metadata.drop_all)
         await conn.run_sync(metadata.create_all)
     await engine.dispose()
     print("tables ready:", ", ".join(metadata.tables))
@@ -63,7 +65,8 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     catalog = sub.add_parser("catalog", help="fetch OpenRouter catalog and price tariffs")
     catalog.add_argument("--verbose", action="store_true")
-    sub.add_parser("db-init", help="create database tables")
+    db_init = sub.add_parser("db-init", help="create database tables")
+    db_init.add_argument("--reset", action="store_true", help="drop all tables first (dev only)")
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
@@ -71,6 +74,6 @@ def main() -> None:
     if args.command == "catalog":
         asyncio.run(_show_catalog(args.verbose))
     elif args.command == "db-init":
-        asyncio.run(_db_init())
+        asyncio.run(_db_init(args.reset))
     elif args.command == "serve":
         _serve(args.port)

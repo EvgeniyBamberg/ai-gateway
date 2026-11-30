@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
@@ -11,6 +12,7 @@ from uuid import UUID
 from ai_gateway.domain.order import Order
 from ai_gateway.domain.tariff import Tariff
 from ai_gateway.domain.variant import ModelVariant, VariantId
+from ai_gateway.domain.video import VideoSpec
 
 
 class OrderRepository(Protocol):
@@ -21,6 +23,8 @@ class OrderRepository(Protocol):
         ...
 
     async def save(self, order: Order) -> None: ...
+
+    async def recent(self, limit: int) -> list[Order]: ...
 
 
 class UnitOfWork(Protocol):
@@ -70,3 +74,30 @@ class TariffBook(Protocol):
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedClip:
+    url: str  # where the UI can play it
+    local_path: str | None  # file on disk for frame extraction, if downloaded
+    latency_ms: float
+
+
+class VideoGenerator(Protocol):
+    async def generate(self, model: str, prompt: str, spec: VideoSpec) -> GeneratedClip:
+        """Raises GenerationFailed when the provider produced no clip."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Review:
+    accepted: bool
+    note: str
+
+
+class DefectChecker(Protocol):
+    async def review(self, clip: GeneratedClip, prompt: str) -> Review: ...
+
+
+class OrderQueue(Protocol):
+    async def enqueue(self, order_id: UUID) -> None: ...

@@ -46,6 +46,7 @@ def order_row(order: Order) -> dict[str, Any]:
         "id": str(order.id),
         "customer": order.customer,
         "tariff_code": order.tariff.code,
+        "prompt": order.prompt,
         "tariff": tariff_to_json(order.tariff),
         "price": order.tariff.price.amount,
         "spending_cap": order.tariff.spending_cap.amount,
@@ -61,6 +62,8 @@ def attempt_rows(order: Order) -> list[dict[str, Any]]:
             "variant_id": a.variant_id.value,
             "cost": a.cost.amount,
             "status": a.status.value,
+            "video_url": a.video_url,
+            "note": a.note[:500] if a.note else None,
         }
         for seq, a in enumerate(order.attempts)
     ]
@@ -70,6 +73,7 @@ def order_from_rows(row: Mapping[str, Any], attempt_rows_: Sequence[Mapping[str,
     return Order(
         customer=row["customer"],
         tariff=tariff_from_json(row["tariff"]),
+        prompt=row["prompt"],
         id=UUID(row["id"]),
         status=OrderStatus(row["status"]),
         attempts=[
@@ -77,6 +81,8 @@ def order_from_rows(row: Mapping[str, Any], attempt_rows_: Sequence[Mapping[str,
                 variant_id=VariantId(a["variant_id"]),
                 cost=Money(Decimal(a["cost"])),
                 status=AttemptStatus(a["status"]),
+                video_url=a.get("video_url"),
+                note=a.get("note"),
             )
             for a in sorted(attempt_rows_, key=lambda a: int(a["seq"]))
         ],

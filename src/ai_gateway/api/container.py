@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 
 from ai_gateway.application.orders import OrderService
-from ai_gateway.application.ports import TariffBook
+from ai_gateway.application.ports import OrderQueue, TariffBook
 
 HealthCheck = Callable[[], Awaitable[None]]
 
@@ -15,4 +15,7 @@ HealthCheck = Callable[[], Awaitable[None]]
 class Container:
     orders: OrderService
     tariffs: TariffBook
+    # None: orders are created but nobody runs them (manual flow over HTTP, tests).
+    queue: OrderQueue | None = None
+    mode: str = "simulation"
     health_checks: Mapping[str, HealthCheck] = field(default_factory=dict)

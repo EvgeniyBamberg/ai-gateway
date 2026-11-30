@@ -10,6 +10,7 @@ from ai_gateway.infrastructure.mysql.mapping import (
     tariff_to_json,
 )
 from tests.application.world import TARIFF, VEO_LITE_720
+from tests.domain.factories import PROMPT
 
 
 def test_tariff_snapshot_roundtrip_keeps_price() -> None:
@@ -19,7 +20,7 @@ def test_tariff_snapshot_roundtrip_keeps_price() -> None:
 
 
 def test_order_roundtrip_with_attempts_in_order() -> None:
-    order = Order(customer="agency-1", tariff=TARIFF)
+    order = Order(customer="agency-1", tariff=TARIFF, prompt=PROMPT)
     order.begin_attempt(VEO_LITE_720.id, Money.usd("0.40"))
     order.complete_attempt(accepted=False)
     order.begin_attempt(VEO_LITE_720.id, Money.usd("0.40"))

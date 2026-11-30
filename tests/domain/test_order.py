@@ -86,6 +86,22 @@ def test_no_new_attempts_after_acceptance() -> None:
         o.begin_attempt(VEO_720.id, ATTEMPT)
 
 
+def test_attempt_keeps_video_and_review_note() -> None:
+    o = fresh()
+    o.begin_attempt(VEO_720.id, ATTEMPT)
+    o.complete_attempt(accepted=False, video_url="/media/a.mp4", note="деформированы руки")
+    assert (o.attempts[0].video_url, o.attempts[0].note) == ("/media/a.mp4", "деформированы руки")
+    assert o.accepted_attempt() is None
+
+
+def test_empty_or_huge_prompt_is_rejected() -> None:
+    t = tariff(VEO_720)
+    with pytest.raises(ValueError, match="empty"):
+        Order(customer="a", tariff=t, prompt="   ")
+    with pytest.raises(ValueError, match="longer"):
+        Order(customer="a", tariff=t, prompt="x" * 2001)
+
+
 def test_completing_without_running_attempt_is_an_error() -> None:
     with pytest.raises(InvalidOrderState, match="no running attempt"):
         fresh().complete_attempt(accepted=True)
