@@ -8,10 +8,14 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "aiomysql>=0.3.2",
+    "cryptography>=50.0.2",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "redis>=8.2.0",
+    "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -49,4 +53,7 @@ files = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = ["integration: needs MySQL and Redis from docker compose"]
+# Fast unit tests by default (the stop hook runs these). Integration: `uv run pytest -m integration`
+addopts = "-m 'not integration'"
 asyncio_default_fixture_loop_scope = "function"

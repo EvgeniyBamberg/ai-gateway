@@ -60,10 +60,14 @@ class Order:
         """The customer pays only for an accepted clip."""
         return self.tariff.price if self.status is OrderStatus.ACCEPTED else Money.zero()
 
-    def begin_attempt(self, variant_id: VariantId, cost: Money) -> Attempt:
+    def ensure_ready_for_attempt(self) -> None:
+        """Check before routing: a closed order must not be reported as 'no variant available'."""
         self._require_in_progress()
-        if self._running() is not None:
+        if self.running_attempt() is not None:
             raise InvalidOrderState(f"order {self.id}: an attempt is already running")
+
+    def begin_attempt(self, variant_id: VariantId, cost: Money) -> Attempt:
+        self.ensure_ready_for_attempt()
         if cost > self.remaining_cap():
             raise SpendingCapReached(
                 f"order {self.id}: attempt {cost} exceeds remaining cap {self.remaining_cap()}"
@@ -83,15 +87,15 @@ class Order:
 
     def give_up(self) -> None:
         self._require_in_progress()
-        if self._running() is not None:
+        if self.running_attempt() is not None:
             raise InvalidOrderState(f"order {self.id}: finish the running attempt first")
         self.status = OrderStatus.FAILED
 
-    def _running(self) -> Attempt | None:
+    def running_attempt(self) -> Attempt | None:
         return next((a for a in self.attempts if a.status is AttemptStatus.RUNNING), None)
 
     def _require_running(self) -> Attempt:
-        attempt = self._running()
+        attempt = self.running_attempt()
         if attempt is None:
             raise InvalidOrderState(f"order {self.id}: no running attempt")
         return attempt

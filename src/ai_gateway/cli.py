@@ -1,4 +1,9 @@
-"""Command line: `uv run ai-gateway catalog` shows live variants and tariff prices."""
+"""Command line.
+
+uv run ai-gateway catalog [--verbose]   live variants and tariff prices
+uv run ai-gateway db-init               create tables (idempotent)
+uv run ai-gateway serve [--port 8000]   run the HTTP API
+"""
 
 from __future__ import annotations
 
@@ -20,11 +25,11 @@ async def _show_catalog(verbose: bool) -> None:
     models = {v.model for v in snapshot.variants}
     print(f"Catalog: {len(snapshot.variants)} variants of {len(models)} models")
     print(f"Skipped/ignored: {len(snapshot.skipped)} notes (--verbose to list)\n")
-    print(f"{'tariff':<15}{'attempt':>10}{'worst case':>12}{'price':>8}  reference")
+    print(f"{'tariff':<15}{'attempt':>10}{'worst case':>12}{'price':>9}  reference")
     for t in result.tariffs:
         print(
             f"{t.code:<15}{t.reference_attempt_cost!s:>10}{t.spending_cap!s:>12}"
-            f"{t.price!s:>8}  {t.reference_model}"
+            f"{t.price!s:>9}  {t.reference_model}"
         )
     for reason in result.unavailable:
         print(f"UNAVAILABLE {reason}")
@@ -34,11 +39,38 @@ async def _show_catalog(verbose: bool) -> None:
             print(f"  {note}")
 
 
+async def _db_init() -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from ai_gateway.infrastructure.mysql.tables import metadata
+    from ai_gateway.infrastructure.settings import Settings
+
+    engine = create_async_engine(Settings().database_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(metadata.create_all)
+    await engine.dispose()
+    print("tables ready:", ", ".join(metadata.tables))
+
+
+def _serve(port: int) -> None:
+    import uvicorn
+
+    uvicorn.run("ai_gateway.api.main:app", host="127.0.0.1", port=port)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="ai-gateway")
     sub = parser.add_subparsers(dest="command", required=True)
     catalog = sub.add_parser("catalog", help="fetch OpenRouter catalog and price tariffs")
     catalog.add_argument("--verbose", action="store_true")
+    sub.add_parser("db-init", help="create database tables")
+    serve = sub.add_parser("serve", help="run the HTTP API")
+    serve.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
+
     if args.command == "catalog":
         asyncio.run(_show_catalog(args.verbose))
+    elif args.command == "db-init":
+        asyncio.run(_db_init())
+    elif args.command == "serve":
+        _serve(args.port)
