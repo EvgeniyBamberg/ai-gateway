@@ -39,6 +39,7 @@ class Tariff:
     code: str
     quality: QualityClass
     spec: VideoSpec
+    reference_model: str
     models: frozenset[str]
     reference_attempt_cost: Money
     policy: PricingPolicy = field(default_factory=PricingPolicy)
@@ -59,6 +60,7 @@ class Tariff:
             code=code,
             quality=quality,
             spec=spec,
+            reference_model=reference.model,
             models=frozenset({reference.model, *extra_models}),
             reference_attempt_cost=reference.attempt_cost(spec),
             policy=policy or PricingPolicy(),

@@ -29,5 +29,11 @@ def test_ceil_to_dollar_rounds_any_cent_up() -> None:
     assert Money.usd("19").ceil_to_dollar() == Money.usd(19)
 
 
+def test_prints_cents_and_keeps_tiny_prices_readable() -> None:
+    assert str(Money.usd("0.3")) == "$0.30"
+    assert str(Money.usd(12)) == "$12.00"
+    assert str(Money.usd("0.000003")) == "$0.000003"
+
+
 def test_values_are_ordered() -> None:
     assert Money.usd("0.5") < Money.usd(1)

@@ -34,6 +34,18 @@ def test_domain_depends_only_on_stdlib_and_itself(module: Path) -> None:
     assert not forbidden, f"{module.name} imports outside the domain: {forbidden}"
 
 
+@pytest.mark.parametrize(
+    "module", sorted((SRC / "application").rglob("*.py")), ids=lambda p: p.name
+)
+def test_application_does_not_know_infrastructure_or_api(module: Path) -> None:
+    leaked = {
+        name
+        for name in imported_roots(module)
+        if name.startswith(("ai_gateway.infrastructure", "ai_gateway.api"))
+    }
+    assert not leaked, f"{module.name} must use ports, not adapters: {leaked}"
+
+
 @pytest.mark.parametrize("module", sorted(SRC.rglob("*.py")), ids=lambda p: p.name)
 def test_modules_stay_small(module: Path) -> None:
     lines = len(module.read_text(encoding="utf-8").splitlines())

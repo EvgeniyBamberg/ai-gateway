@@ -35,7 +35,7 @@
 | Этап | Состояние |
 |---|---|
 | Домен: тарифы, заказы, роутинг по цене годного, circuit breaker | ✅ готово, покрыто тестами |
-| Каталог моделей и цен из API OpenRouter | ⏳ |
+| Каталог моделей и цен из API OpenRouter, тарифы из конфига | ✅ готово, тест на реальном ответе API |
 | API на FastAPI + MySQL (заказы, расходы) + Redis (состояние моделей) | ⏳ |
 | Генерация через RabbitMQ (долгие задачи) | ⏳ |
 | Проверка брака vision-моделью по кадрам | ⏳ |
@@ -66,6 +66,17 @@ infrastructure/ MySQL, Redis, RabbitMQ, OpenRouter
 - [`.claude/hooks/stop_gate.py`](.claude/hooks/stop_gate.py) — агент не может закончить ход при красных pytest или mypy
 - [`tests/test_architecture.py`](tests/test_architecture.py) — границы слоёв и размер модулей проверяются тестами
 - [`HARNESS_LOG.md`](HARNESS_LOG.md) — журнал «ошибка агента → чем закрыли»
+
+## Каталог
+
+Цены видео-моделей берутся из публичного `GET /api/v1/videos/models` OpenRouter, ключ не нужен. Формат там пёстрый: доллары за секунду, центы за секунду, токены, мегапиксель-секунды, минимальные платежи. Парсер [`sku_parser.py`](src/ai_gateway/infrastructure/openrouter/sku_parser.py) берёт только посекундные цены. Всё, что не может однозначно перевести в секунды, он **пропускает и пишет в отчёт, а не угадывает**. Тесты гоняются на реальном сохранённом ответе API.
+
+Тарифы описаны в [`config/tariffs.toml`](config/tariffs.toml) без цен: цена каждый раз считается из текущего каталога.
+
+```bash
+uv run ai-gateway catalog            # живые цены тарифов
+uv run ai-gateway catalog --verbose  # плюс что пропущено и почему
+```
 
 ## Запуск
 

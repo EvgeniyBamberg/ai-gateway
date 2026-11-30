@@ -1,0 +1,51 @@
+# Sellable tariffs. Price is NOT set here: it is computed from the reference model's
+# current catalog price as attempt cost x 15 worst-case attempts x 2, rounded up.
+# extra_models may serve the tariff too, but only if they are not pricier per attempt.
+
+[[tariff]]
+code = "720p-economy"
+quality = "economy"
+resolution = "720p"
+duration_s = 10
+audio = true
+reference_model = "x-ai/grok-imagine-video-1.5-lite"
+
+[[tariff]]
+code = "720p-premium"
+quality = "premium"
+resolution = "720p"
+duration_s = 8
+audio = true
+reference_model = "google/veo-3.1-fast"
+
+[[tariff]]
+code = "1080p-economy"
+quality = "economy"
+resolution = "1080p"
+duration_s = 8
+audio = true
+reference_model = "google/veo-3.1-lite"
+
+[[tariff]]
+code = "1080p-premium"
+quality = "premium"
+resolution = "1080p"
+duration_s = 8
+audio = true
+reference_model = "google/veo-3.1-fast"
+
+[[tariff]]
+code = "4k-economy"
+quality = "economy"
+resolution = "4k"
+duration_s = 8
+audio = true
+reference_model = "google/veo-3.1-fast"
+
+[[tariff]]
+code = "4k-premium"
+quality = "premium"
+resolution = "4k"
+duration_s = 8
+audio = true
+reference_model = "google/veo-3.1"

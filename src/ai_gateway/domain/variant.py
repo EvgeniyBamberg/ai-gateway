@@ -30,7 +30,8 @@ class ModelVariant:
     resolution: Resolution
     audio: bool
     price_per_second: Money
-    max_duration_s: int
+    # Discrete set: Veo renders only 4, 6 or 8 seconds, not "anything up to 8".
+    durations_s: frozenset[int]
     latency_ms: float = 60_000.0
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
     acceptance: AcceptanceStats = field(default_factory=AcceptanceStats)
@@ -38,6 +39,8 @@ class ModelVariant:
     def __post_init__(self) -> None:
         if not self.model.strip():
             raise ValueError("model cannot be empty")
+        if not self.durations_s or min(self.durations_s) <= 0:
+            raise ValueError(f"{self.model}: durations must be positive, got {self.durations_s}")
 
     @property
     def id(self) -> VariantId:
@@ -47,7 +50,7 @@ class ModelVariant:
         return (
             spec.resolution is self.resolution
             and spec.audio == self.audio
-            and spec.duration_s <= self.max_duration_s
+            and spec.duration_s in self.durations_s
         )
 
     def attempt_cost(self, spec: VideoSpec) -> Money:

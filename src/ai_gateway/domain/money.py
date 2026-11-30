@@ -41,4 +41,8 @@ class Money:
         return Money(self.amount.to_integral_value(rounding=ROUND_CEILING))
 
     def __str__(self) -> str:
+        """At least cents ($0.30, $12.00), more digits only when they matter ($0.000003)."""
+        exponent = self.amount.normalize().as_tuple().exponent
+        if isinstance(exponent, int) and exponent >= -2:
+            return f"${self.amount:.2f}"
         return f"${self.amount.normalize():f}"

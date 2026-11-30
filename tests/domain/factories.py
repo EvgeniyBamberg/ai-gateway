@@ -31,7 +31,7 @@ def variant(
         resolution=resolution,
         audio=audio,
         price_per_second=Money.usd(price),
-        max_duration_s=max_duration_s,
+        durations_s=frozenset(range(1, max_duration_s + 1)),
         latency_ms=latency_ms,
     )
 

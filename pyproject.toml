@@ -1,7 +1,7 @@
 [project]
 name = "ai-gateway"
 version = "0.1.0"
-description = "Router for AI generation requests: picks a provider in milliseconds by cost, latency, health and budget"
+description = "Short AI videos, pay only for an accepted clip: picks the model with the cheapest good result"
 readme = "README.md"
 authors = [
     { name = "EvgeniyBamberg", email = "49899175+EvgeniyBamberg@users.noreply.github.com" }
@@ -9,10 +9,14 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.165.0",
+    "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "uvicorn[standard]>=0.55.0",
 ]
+
+[project.scripts]
+ai-gateway = "ai_gateway.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
