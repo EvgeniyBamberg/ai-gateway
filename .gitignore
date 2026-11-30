@@ -18,3 +18,7 @@ wheels/
 
 # Runtime data (generated clips)
 var/
+
+# Web app
+web/node_modules/
+web/dist/
