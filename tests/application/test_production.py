@@ -79,3 +79,38 @@ async def test_finished_order_is_a_no_op_on_redelivery(world: World) -> None:
     again = await ProductionLine(world.service, gen, ScriptedChecker([])).run(order.id)
     assert again.status is OrderStatus.ACCEPTED
     assert len(gen.calls) == 1
+
+
+class CrashingChecker:
+    async def review(self, clip: GeneratedClip, prompt: str) -> Review:
+        raise RuntimeError("ffmpeg not found")
+
+
+async def test_crash_mid_attempt_fails_the_order_instead_of_hanging(world: World) -> None:
+    order = await world.service.create("agency-1", TARIFF.code, PROMPT)
+    result = await ProductionLine(world.service, ScriptedGenerator([]), CrashingChecker()).run(
+        order.id
+    )
+    assert result.status is OrderStatus.FAILED
+    assert result.amount_due() == Money.zero()
+    [attempt] = result.attempts
+    assert attempt.status is AttemptStatus.ERRORED
+    assert attempt.note == "внутренняя ошибка: RuntimeError"
+    assert (await world.service.get(order.id)).status is OrderStatus.FAILED
+
+
+async def test_our_crash_does_not_count_against_the_model(world: World) -> None:
+    order = await world.service.create("agency-1", TARIFF.code, PROMPT)
+    ticket_model = (await world.service.start_attempt(order.id)).variant_id
+    await world.service.fail(order.id, note="bug")
+    [variant] = await world.states.hydrate(
+        [v for v in world.tariffs.variants() if v.id == ticket_model]
+    )
+    assert variant.breaker.consecutive_failures == 0
+
+
+async def test_fail_is_a_no_op_on_a_finished_order(world: World) -> None:
+    order = await run(world, ScriptedGenerator([]), ScriptedChecker([True]))
+    again = await world.service.fail(order.id, note="late crash")
+    assert again.status is OrderStatus.ACCEPTED
+    assert again.attempts[-1].note == "clean"

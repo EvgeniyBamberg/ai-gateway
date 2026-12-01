@@ -6,6 +6,8 @@ attempt -> generate -> defect check -> report, repeated until:
 
 Each step goes through OrderService, so the same locking and money rules apply as for
 manual calls over HTTP. A redelivered queue message for a finished order is a no-op.
+An unexpected crash closes the order as failed (customer pays nothing) instead of leaving it
+hanging. If even that fails (database down), the error propagates to the queue and is logged.
 """
 
 from __future__ import annotations
@@ -34,6 +36,17 @@ class ProductionLine:
         self._checker = checker
 
     async def run(self, order_id: UUID) -> Order:
+        try:
+            return await self._drive(order_id)
+        except Exception as exc:
+            # Our bug or an unexpected adapter failure. Without this the queue message is
+            # acked and the order hangs "in progress" forever with the customer waiting.
+            log.exception("order %s: production crashed, closing it as failed", order_id)
+            return await self._orders.fail(
+                order_id, note=f"внутренняя ошибка: {type(exc).__name__}"
+            )
+
+    async def _drive(self, order_id: UUID) -> Order:
         for _ in range(MAX_ATTEMPTS):
             try:
                 ticket = await self._orders.start_attempt(order_id)

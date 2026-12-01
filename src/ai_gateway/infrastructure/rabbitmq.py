@@ -2,7 +2,9 @@
 
 Durable queue + persistent messages: orders survive a broker restart.
 prefetch=4: one worker runs up to 4 orders concurrently (each is mostly waiting on I/O).
-A failing handler rejects the message without requeue: a poison order must not spin forever.
+The message is acked after the handler returns, never requeued: a poison order must not
+spin forever. Closing a crashed order is the handler's job (ProductionLine.run); here a
+handler error is only logged.
 """
 
 from __future__ import annotations

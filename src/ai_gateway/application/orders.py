@@ -20,7 +20,7 @@ from ai_gateway.application.ports import (
     VariantStateStore,
 )
 from ai_gateway.domain.money import Money
-from ai_gateway.domain.order import Order
+from ai_gateway.domain.order import Order, OrderStatus
 from ai_gateway.domain.routing import choose_variant
 from ai_gateway.domain.variant import VariantId
 from ai_gateway.domain.video import VideoSpec
@@ -126,6 +126,22 @@ class OrderService:
         async with self._uow() as uow:
             order = await self._load(uow, order_id, for_update=True)
             order.give_up()
+            await uow.orders.save(order)
+            await uow.commit()
+        return order
+
+    async def fail(self, order_id: UUID, note: str) -> Order:
+        """Close an order broken by our own fault: abort the running attempt, then give up.
+
+        Unlike report_result(ERROR) the variant's health is left alone: the model did nothing
+        wrong. Idempotent: an already finished order is returned unchanged.
+        """
+        async with self._uow() as uow:
+            order = await self._load(uow, order_id, for_update=True)
+            if order.running_attempt() is not None:
+                order.abort_attempt(note=note)
+            if order.status is OrderStatus.IN_PROGRESS:
+                order.give_up()
             await uow.orders.save(order)
             await uow.commit()
         return order

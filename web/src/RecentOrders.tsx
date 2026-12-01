@@ -5,7 +5,12 @@ import { api, usd } from "./api";
 import { orderStatus } from "./labels";
 
 export function RecentOrders({ onSelect }: { onSelect: (id: string) => void }) {
-  const orders = useQuery({ queryKey: ["orders"], queryFn: api.recentOrders, refetchInterval: 4000 });
+  // Same pace as the order panel while something is running, otherwise the two disagree.
+  const orders = useQuery({
+    queryKey: ["orders"],
+    queryFn: api.recentOrders,
+    refetchInterval: (q) => (q.state.data?.some((o) => o.status === "in_progress") ? 1500 : 4000),
+  });
   if (!orders.data?.length) return null;
 
   return (
